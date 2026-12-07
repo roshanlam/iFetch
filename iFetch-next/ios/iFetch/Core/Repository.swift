@@ -26,6 +26,17 @@ enum Repository {
         }.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
+    /// How many entries in the snapshots folder are not usable manifests.
+    /// Deleting stored data is only safe when this is zero: an unreadable
+    /// manifest (damaged, half-synced, from a newer version, not yet
+    /// downloaded) may need the very files a delete would remove.
+    static func unreadableManifests(in repository: URL, cipher: Cipher? = nil) -> Int {
+        let folder = repository.appendingPathComponent("snapshots", isDirectory: true)
+        let entries = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0 != ".DS_Store" && !$0.hasSuffix(".partial") }
+        return max(0, entries.count - snapshots(in: repository, cipher: cipher).count)
+    }
+
     static func manifestURL(_ id: UUID, in repository: URL, cipher: Cipher?) -> URL {
         repository.appendingPathComponent("snapshots", isDirectory: true)
             .appendingPathComponent(id.uuidString.lowercased() + (cipher == nil ? ".json" : ".json.enc"))
@@ -138,6 +149,8 @@ enum Repository {
     @discardableResult
     static func delete(_ manifest: PortableManifest, in repository: URL, cipher: Cipher? = nil) throws -> Int64 {
         let fm = FileManager.default
+        let unreadable = unreadableManifests(in: repository, cipher: cipher)
+        guard unreadable == 0 else { throw BackupError.unreadableSnapshots(unreadable) }
         let others = snapshots(in: repository, cipher: cipher).filter { $0.id != manifest.id }
         let live = Set(others.flatMap { $0.files.map(\.sha256) })
         let dead = Set(manifest.files.map(\.sha256)).subtracting(live)

@@ -6,6 +6,8 @@ final class EngineTests: XCTestCase {
     var source: URL!
     var destination: URL!
     let fm = FileManager.default
+    /// One plan for the whole test, as in the app: snapshots remember who wrote them.
+    let planID = UUID()
 
     override func setUpWithError() throws {
         base = fm.temporaryDirectory.appendingPathComponent("ifetch-tests-" + UUID().uuidString, isDirectory: true)
@@ -30,7 +32,7 @@ final class EngineTests: XCTestCase {
     func read(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } }
 
     func request(_ mode: BackupMode, keepReplaced: Bool = true, selection: [String] = []) -> RunRequest {
-        RunRequest(planID: UUID(), name: "Documents", folderName: "Documents", source: source, destination: destination,
+        RunRequest(planID: planID, name: "Documents", folderName: "Documents", source: source, destination: destination,
                    mode: mode, keepReplaced: keepReplaced, selection: selection)
     }
 

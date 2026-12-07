@@ -183,6 +183,9 @@ final class AppModel: ObservableObject {
     /// `force` skips the Wi-Fi and charging settings, for "Back Up Anyway".
     func start(_ id: UUID, force: Bool = false) {
         guard let plan = plan(id) else { return }
+        // A snapshot being deleted and a backup deciding what is already
+        // stored must never overlap on the same repository.
+        if let activity { alert = BackupError.busy(activity.title).errorDescription; return }
         if !force, activePlanID != id, !queued.contains(id),
            let reason = Conditions.shared.unmet(wifiOnly: wifiOnly, chargingOnly: chargingOnly) {
             heldStart = HeldStart(ids: (heldStart?.ids ?? []).filter { $0 != id } + [id], reason: reason)

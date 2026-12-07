@@ -8,6 +8,7 @@ final class SafetyTests: XCTestCase {
     var source: URL!
     var destination: URL!
     let fm = FileManager.default
+    let planID = UUID()
 
     override func setUpWithError() throws {
         base = fm.temporaryDirectory.appendingPathComponent("ifetch-safety-" + UUID().uuidString, isDirectory: true)
@@ -31,7 +32,7 @@ final class SafetyTests: XCTestCase {
     func read(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } }
 
     func run(_ mode: BackupMode, excludes: [String] = [], keepSnapshots: Int = 0, keepPreviousDays: Int = 0) async -> RunResult {
-        let request = RunRequest(planID: UUID(), name: "Documents", folderName: "Documents", source: source, destination: destination,
+        let request = RunRequest(planID: planID, name: "Documents", folderName: "Documents", source: source, destination: destination,
                                  mode: mode, keepReplaced: true, selection: [], excludes: excludes,
                                  keepSnapshots: keepSnapshots, keepPreviousDays: keepPreviousDays)
         return await BackupEngine.run(request, cancel: CancelToken(), box: ProgressBox())

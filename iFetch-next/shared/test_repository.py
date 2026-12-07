@@ -84,7 +84,7 @@ def test_prune_keeps_objects_other_snapshots_need(tree):
     repo.verify(root, new)
 
 
-@pytest.mark.parametrize('bad', ['../x', '/abs', 'a/../../b', 'a//b', '', 'a\\b'])
+@pytest.mark.parametrize('bad', ['../x', '/abs', 'a/../../b', 'a//b', '', 'a\0b'])
 def test_hostile_manifest_paths_are_refused(tmp_path, bad):
     with pytest.raises(ValueError):
         repo.safe(tmp_path, bad)
@@ -110,6 +110,55 @@ def test_cli_reports_mistakes_without_a_traceback(tree, capsys):
     repo.backup(root, source)
     assert repo.main([str(root), 'restore', '--id', 'nope', '--output', str(root.parent / 'o')]) == 2
     assert 'Error:' in capsys.readouterr().err
+
+
+# -- found in review ----------------------------------------------------------
+
+@pytest.mark.skipif(os.name == 'nt' or os.geteuid() == 0, reason='needs POSIX permissions and a non-root user')
+def test_a_folder_that_cannot_be_listed_marks_the_snapshot_partial(tmp_path):
+    source = tmp_path / 'src'
+    (source / 'locked').mkdir(parents=True)
+    (source / 'locked' / 'inside.txt').write_text('hidden')
+    (source / 'a.txt').write_text('a')
+    (source / 'locked').chmod(0)
+    warnings = []
+    try:
+        repo.backup(tmp_path / 'repo', source, warn=warnings.append)
+    finally:
+        (source / 'locked').chmod(0o755)
+    (_, manifest), = repo.manifests(tmp_path / 'repo')
+    assert manifest.get('partial') is True
+    assert any('could not be read' in w for w in warnings)
+
+
+def test_a_damaged_snapshot_can_still_be_pruned(tmp_path):
+    source = tmp_path / 'src'
+    source.mkdir()
+    (source / 'a.txt').write_text('one')
+    root = tmp_path / 'repo'
+    broken = repo.backup(root, source)
+    (source / 'a.txt').write_text('two')
+    repo.backup(root, source)
+    for entry in next(m for _, m in repo.manifests(root) if m['id'] == broken)['files']:
+        repo.object_path(root, entry['sha256']).unlink()
+
+    assert repo.main([str(root), 'prune', '--id', broken, '--apply']) == 0
+    assert [m['id'] for _, m in repo.manifests(root)] != [] and broken not in [m['id'] for _, m in repo.manifests(root)]
+    assert repo.main([str(root), 'verify']) == 0
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='a backslash separates folders on Windows')
+def test_a_backslash_in_a_file_name_is_an_ordinary_character(tmp_path):
+    source = tmp_path / 'src'
+    source.mkdir()
+    (source / 'notes\\draft.txt').write_text('x')
+    root = tmp_path / 'repo'
+    repo.backup(root, source)
+    (_, manifest), = repo.manifests(root)
+    repo.verify(root, manifest)
+    repo.restore(root, manifest, tmp_path / 'out')
+    assert (tmp_path / 'out' / 'notes\\draft.txt').read_text() == 'x'
+    assert [p.name for p in (tmp_path / 'out').iterdir()] == ['notes\\draft.txt']
 
 
 # -- encrypted repositories ---------------------------------------------------
@@ -200,3 +249,15 @@ def test_cli_reads_an_encrypted_repository_with_the_passphrase_from_the_environm
     monkeypatch.setenv('IFETCH_PASSPHRASE', 'nope')
     assert repo.main([str(root), 'verify']) == 2
     assert 'Wrong passphrase' in capsys.readouterr().err
+
+
+# -- found in review ----------------------------------------------------------
+
+def test_key_file_with_an_absurd_work_factor_is_refused_not_obeyed(sealed):
+    root, _, _ = sealed
+    key = json.loads((root / 'key.json').read_text())
+    for bad in (-1, 0, 4_000_000_000, '1000', True):
+        key['iterations'] = bad
+        (root / 'key.json').write_text(json.dumps(key))
+        with pytest.raises(ValueError, match='work factor'):
+            repo.Cipher.open_repository(root, 'correct horse')

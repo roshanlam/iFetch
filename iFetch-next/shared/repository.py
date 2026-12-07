@@ -13,7 +13,10 @@ and pruned on any computer:
 A manifest has ``version`` (1), ``id``, ``createdAt`` (ISO 8601), ``source``,
 ``directories`` (relative paths) and ``files`` (``path``, ``sha256``,
 ``bytes``). ``partial: true`` marks a snapshot in which some files could not be
-read. Unknown keys are ignored so newer writers stay readable.
+read. ``origin``, when present, identifies the backup plan that wrote the
+snapshot; the app's automatic clean-up only removes snapshots carrying its own.
+Unknown keys are ignored so newer writers stay readable. Several devices may
+write to one repository at once: each uses its own folder under ``tmp/``.
 
 An encrypted repository is a folder named ``iFetchEncrypted`` with a
 ``key.json`` beside ``objects``. The passphrase is asked for, or read from
@@ -55,8 +58,13 @@ def digest(path):
 
 def safe(base, name):
     """Join a manifest path onto ``base``, refusing anything that could leave it."""
-    if not name or '\\' in name or '\0' in name or any(part in ('', '.', '..') for part in name.split('/')):
+    # A backslash is an ordinary character in a file name on macOS, iOS and
+    # Linux, and the app backs such files up. It only separates folders on
+    # Windows, where it is refused.
+    if not name or '\0' in name or any(part in ('', '.', '..') for part in name.split('/')):
         raise ValueError('Unsafe path: ' + repr(name))
+    if os.sep == '\\' and '\\' in name:
+        raise ValueError('This file name cannot be stored on Windows: ' + repr(name))
     path = base.joinpath(*PurePosixPath(name).parts)
     if not path.resolve().is_relative_to(base.resolve()):
         raise ValueError('Path escapes its folder: ' + repr(name))
@@ -108,7 +116,10 @@ class Cipher:
         key = json.loads((root / 'key.json').read_text(encoding='utf-8'))
         if key.get('version') != 1 or key.get('kdf') != 'pbkdf2-hmac-sha256':
             raise ValueError('key.json: unsupported key format')
-        cipher = cls(cls._master(passphrase, base64.b64decode(key['salt']), int(key['iterations'])))
+        iterations = key.get('iterations')
+        if not isinstance(iterations, int) or isinstance(iterations, bool) or not 1 <= iterations <= 10_000_000:
+            raise ValueError('key.json: damaged (work factor out of range)')
+        cipher = cls(cls._master(passphrase, base64.b64decode(key['salt']), iterations))
         try:
             good = cipher.open(base64.b64decode(key['check']), 'check') == b'ifetch'
         except ValueError:
@@ -248,11 +259,30 @@ def backup(root, source, warn=lambda message: print(message, file=sys.stderr), c
         (root / name).mkdir(parents=True, exist_ok=True)
 
     files, directories, skipped = [], [], 0
-    for current, subdirs, names in os.walk(source):
+    unlisted = []
+
+    def could_not_list(error):
+        # Without this os.walk passes over an unreadable folder in silence and
+        # the snapshot would claim to be complete.
+        unlisted.append(error)
+        warn(f'Skipped (folder could not be read): {getattr(error, "filename", error)}')
+
+    def storable(text):
+        try:
+            text.encode('utf-8')
+            return True
+        except UnicodeEncodeError:
+            return False
+
+    for current, subdirs, names in os.walk(source, onerror=could_not_list):
         subdirs[:] = sorted(d for d in subdirs if d not in SKIPPED_NAMES)
         here = Path(current)
         for name in list(subdirs):
-            if (here / name).is_symlink():
+            if not storable(name):
+                subdirs.remove(name)
+                warn(f'Skipped (name is not valid text): {name!r}')
+                skipped += 1
+            elif (here / name).is_symlink():
                 subdirs.remove(name)
                 warn(f'Skipped link: {(here / name).relative_to(source).as_posix()}')
                 skipped += 1
@@ -260,6 +290,10 @@ def backup(root, source, warn=lambda message: print(message, file=sys.stderr), c
                 directories.append((here / name).relative_to(source).as_posix())
         for name in sorted(names):
             if name in SKIPPED_NAMES:
+                continue
+            if not storable(name):
+                warn(f'Skipped (name is not valid text): {name!r}')
+                skipped += 1
                 continue
             path = here / name
             relative = path.relative_to(source).as_posix()
@@ -295,7 +329,7 @@ def backup(root, source, warn=lambda message: print(message, file=sys.stderr), c
     ident = str(uuid.uuid4())
     manifest = dict(version=1, id=ident, createdAt=datetime.now(timezone.utc).isoformat(), source=source.name,
                     files=sorted(files, key=lambda e: e['path']), directories=sorted(directories))
-    if skipped:
+    if skipped or unlisted:
         manifest['partial'] = True
     target = root / 'snapshots' / (f'{ident}.json.enc' if cipher else f'{ident}.json')
     temporary = target.with_suffix('.partial')
@@ -390,8 +424,10 @@ def run(argv=None):
             restore(root, manifest, args.output, cipher)
             print(f'Restored {len(manifest["files"])} files to {args.output}')
         else:
-            for _, other in found:
-                verify(root, other, cipher)
+            # Every manifest was parsed above (an unreadable one stops the
+            # command before this point), which is what makes deleting safe.
+            # Object contents are deliberately not checked here: a damaged
+            # snapshot is exactly the one a person needs to be able to remove.
             print(json.dumps(prune(root, path, manifest, [m for p, m in found if p != path], args.apply, cipher)))
 
 

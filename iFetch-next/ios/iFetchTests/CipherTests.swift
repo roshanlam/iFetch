@@ -8,6 +8,7 @@ final class CipherTests: XCTestCase {
     var destination: URL!
     let fm = FileManager.default
     let iterations = 1000
+    let planID = UUID()
 
     override func setUpWithError() throws {
         base = fm.temporaryDirectory.appendingPathComponent("ifetch-cipher-" + UUID().uuidString, isDirectory: true)
@@ -29,7 +30,7 @@ final class CipherTests: XCTestCase {
     }
 
     func run(passphrase: String? = "correct horse", keepSnapshots: Int = 0) async -> RunResult {
-        let request = RunRequest(planID: UUID(), name: "Documents", folderName: "Documents", source: source, destination: destination,
+        let request = RunRequest(planID: planID, name: "Documents", folderName: "Documents", source: source, destination: destination,
                                  mode: .versioned, keepReplaced: true, selection: [], keepSnapshots: keepSnapshots,
                                  passphrase: passphrase, kdfIterations: iterations)
         return await BackupEngine.run(request, cancel: CancelToken(), box: ProgressBox())

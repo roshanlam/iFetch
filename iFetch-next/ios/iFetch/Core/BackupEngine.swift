@@ -142,6 +142,10 @@ final class RunContext: @unchecked Sendable {
     private var needsSafeNames = false
     private var dirty = false
     private var cipher: Cipher?
+    /// This run's own corner of the shared temporary folder. Another device
+    /// may be backing up into the same repository at the same moment.
+    private let scratch: URL
+    static let staleScratchAge: TimeInterval = 24 * 3600
 
     init(request: RunRequest, cancel: CancelToken, box: ProgressBox) {
         self.request = request
@@ -149,11 +153,21 @@ final class RunContext: @unchecked Sendable {
         self.box = box
         layout = BackupLayout(mode: request.mode, destination: request.destination, folderName: request.folderName,
                               encrypted: request.mode == .versioned && request.passphrase != nil)
+        scratch = layout.temporary.appendingPathComponent(UUID().uuidString, isDirectory: true)
         state = StateFile(source: request.name)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
         stamp = formatter.string(from: Date())
+    }
+
+    private var origin: String { request.planID.uuidString.lowercased() }
+
+    /// In a shared repository each plan keeps its own cache of what it has
+    /// stored; two devices with a same-named folder must not trust each other's.
+    private var stateURL: URL {
+        guard request.mode == .versioned else { return layout.state }
+        return layout.state.deletingLastPathComponent().appendingPathComponent("\(request.folderName).\(origin).json")
     }
 
     var shouldStop: Bool { cancel.isCancelled || locked { fatal != nil } }
@@ -166,23 +180,30 @@ final class RunContext: @unchecked Sendable {
         // Covers a destination inside the source as well: the backup would copy itself.
         guard request.kind == .photos || !PathSafety.overlaps(request.source, layout.root) else { throw BackupError.overlapping }
         guard fm.fileExists(atPath: request.destination.path) else { throw BackupError.destinationUnavailable }
-        var folders = [layout.root, layout.temporary, layout.state.deletingLastPathComponent()]
+        var folders = [layout.root, scratch, stateURL.deletingLastPathComponent()]
         if request.mode == .versioned { folders += [layout.objects, layout.snapshots] }
         for folder in folders { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
         // Anything left in tmp belongs to a run that was interrupted mid-file.
-        for stale in (try? fm.contentsOfDirectory(at: layout.temporary, includingPropertiesForKeys: nil)) ?? [] { try? fm.removeItem(at: stale) }
+        // Only old leftovers are swept, never something another device is writing right now.
+        let cutoff = Date().addingTimeInterval(-RunContext.staleScratchAge)
+        for stale in (try? fm.contentsOfDirectory(at: layout.temporary, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        where stale.lastPathComponent != scratch.lastPathComponent {
+            let modified = (try? stale.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let modified, modified < cutoff { try? fm.removeItem(at: stale) }
+        }
         if request.mode == .mirror { needsSafeNames = !destinationAcceptsAnyName() }
         if request.mode == .versioned, let passphrase = request.passphrase {
             cipher = try Cipher.open(repository: layout.root, passphrase: passphrase, create: true, iterations: request.kdfIterations)
         }
-        if let saved = try? Repository.readState(at: layout.state, cipher: cipher) { state = saved; state.source = request.name }
+        if let saved = try? Repository.readState(at: stateURL, cipher: cipher) { state = saved; state.source = request.name }
 
         box.update { $0.phase = .scanning }
         let counted: (Int) -> Void = { count in self.box.update { $0.scanned = count } }
-        let scan = request.kind == .photos
+        var scan = request.kind == .photos
             ? try PhotoLibrary.scan(cancel: cancel, onProgress: counted)
             : try FileScanner.scan(root: request.source, selection: request.selection, excludes: request.excludes, cancel: cancel, onProgress: counted)
         for issue in scan.skipped { record(issue) }
+        if request.mode == .mirror { dropNameClashes(&scan) }
 
         let pending = scan.files.filter { file in
             guard let known = state.files[file.path] else { return true }
@@ -195,8 +216,36 @@ final class RunContext: @unchecked Sendable {
         return scan
     }
 
+    /// Two source files can land on one name at the destination: "a:b" and
+    /// "a_b" on a drive that cannot store a colon, or "A.txt" and "a.txt" on
+    /// one that ignores case. Copying both would have each overwrite the
+    /// other, run after run. The first (in path order) is backed up; the
+    /// others are reported, which is honest where a silent overwrite is not.
+    private func dropNameClashes(_ scan: inout ScanResult) {
+        let foldsCase = FileIO.isCaseInsensitive(in: scratch)
+        guard needsSafeNames || foldsCase else { return }
+        let clashes = RunContext.nameClashes(scan.files.map(\.path), stored: destinationPath, foldsCase: foldsCase)
+        guard !clashes.isEmpty else { return }
+        for (path, first) in clashes.sorted(by: { $0.key < $1.key }) {
+            record(Issue(path: path, reason: "This drive would store it under the same name as “\(first)”. Rename one of them, or back up to a drive formatted APFS."))
+        }
+        scan.files.removeAll { clashes[$0.path] != nil }
+    }
+
+    /// Paths that would land on a name an earlier path (in the given order)
+    /// already takes, mapped to that earlier path.
+    static func nameClashes(_ paths: [String], stored: (String) -> String, foldsCase: Bool) -> [String: String] {
+        var taken: [String: String] = [:]
+        var clashes: [String: String] = [:]
+        for path in paths {
+            let name = foldsCase ? stored(path).lowercased() : stored(path)
+            if let first = taken[name] { clashes[path] = first } else { taken[name] = path }
+        }
+        return clashes
+    }
+
     /// Asking once up front keeps every file in a run mapped the same way.
-    private func destinationAcceptsAnyName() -> Bool { FileIO.acceptsAnyName(in: layout.temporary) }
+    private func destinationAcceptsAnyName() -> Bool { FileIO.acceptsAnyName(in: scratch) }
 
     /// Same size and modification time as last time. A photo's size is not
     /// known before it is exported, so its edit date alone decides.
@@ -259,7 +308,7 @@ final class RunContext: @unchecked Sendable {
     }
 
     private func transfer(_ file: ScannedFile, onBytes: (Int64) -> Void) throws -> FileState {
-        let temporary = layout.temporary.appendingPathComponent(UUID().uuidString + ".partial")
+        let temporary = scratch.appendingPathComponent(UUID().uuidString + ".partial")
         defer { try? fm.removeItem(at: temporary) }
         let stored: FileState
         if let photo = file.photo {
@@ -314,7 +363,7 @@ final class RunContext: @unchecked Sendable {
         let target = try Repository.object(stored.sha256, in: layout.root, cipher: cipher)
         var ready = temporary
         if let cipher {
-            ready = layout.temporary.appendingPathComponent(UUID().uuidString + ".sealed")
+            ready = scratch.appendingPathComponent(UUID().uuidString + ".sealed")
             try cipher.encrypt(file: temporary, to: ready, cancel: cancel)
         }
         defer { if ready != temporary { try? fm.removeItem(at: ready) } }
@@ -351,12 +400,12 @@ final class RunContext: @unchecked Sendable {
             state.updatedAt = Date()
             return state
         }
-        if let copy { try? Repository.writeState(copy, to: layout.state, cipher: cipher) }
+        if let copy { try? Repository.writeState(copy, to: stateURL, cipher: cipher) }
     }
 
     func finish(_ scan: ScanResult) -> RunResult {
         box.update { $0.phase = .finishing; $0.current = "" }
-        try? fm.removeItem(at: layout.temporary)
+        removeScratch()
         if cancel.isCancelled {
             saveState()
             return result(.paused, message: nil)
@@ -388,21 +437,31 @@ final class RunContext: @unchecked Sendable {
         }
         let clean = locked { issueCount == 0 }
         var finished = result(clean ? .completed : .completedWithIssues, message: nil, snapshotID: snapshotID)
-        finished.freedBytes = applyKeepLimits()
+        // A run that could not read everything proves nothing about what is
+        // safe to discard: the files it missed may live only in an older snapshot.
+        if clean { finished.freedBytes = applyKeepLimits() }
         return finished
     }
 
     /// The only place a backup run removes anything, and only what the plan's
     /// own limits ask for: snapshots beyond the newest N, or replaced versions
-    /// older than N days. Runs after a successful backup, never after a failed one.
+    /// older than N days. Runs only after a backup in which every file was
+    /// read. In a repository shared with other devices or tools, only
+    /// snapshots this plan wrote are candidates, and incomplete snapshots do
+    /// not count towards the N that are kept.
     private func applyKeepLimits() -> Int64 {
         var freed: Int64 = 0
         switch request.mode {
         case .versioned:
             guard request.keepSnapshots > 0 else { return 0 }
-            let mine = Repository.snapshots(in: layout.root, cipher: cipher).filter { $0.source == request.name }
-            for old in mine.dropFirst(request.keepSnapshots) {
-                freed += (try? Repository.delete(old, in: layout.root, cipher: cipher)) ?? 0
+            let mine = Repository.snapshots(in: layout.root, cipher: cipher).filter { $0.origin == origin }
+            var complete = 0
+            for snapshot in mine {
+                if complete >= request.keepSnapshots {
+                    freed += (try? Repository.delete(snapshot, in: layout.root, cipher: cipher)) ?? 0
+                } else if snapshot.partial != true {
+                    complete += 1
+                }
             }
         case .mirror:
             guard request.keepPreviousDays > 0 else { return 0 }
@@ -419,21 +478,27 @@ final class RunContext: @unchecked Sendable {
 
     private func writeSnapshot(_ scan: ScanResult) throws -> UUID {
         let files = locked { scan.files.compactMap { file in state.files[file.path].map { Entry(path: file.path, sha256: $0.sha256, bytes: $0.size) } } }
-        let previous = Repository.snapshots(in: layout.root, cipher: cipher).first { $0.source == request.name }
+        let previous = Repository.snapshots(in: layout.root, cipher: cipher).first { $0.source == request.name && $0.origin == origin }
         let partial = files.count < scan.files.count || locked({ issueCount > 0 })
         if let previous, previous.files == files, previous.directories == scan.directories, (previous.partial ?? false) == partial { return previous.id }
         let id = UUID()
         let manifest = PortableManifest(
             version: 1, id: id, createdAt: ISO8601DateFormatter().string(from: Date()), source: request.name,
-            files: files, directories: scan.directories, partial: partial ? true : nil)
+            files: files, directories: scan.directories, partial: partial ? true : nil, origin: origin)
         try Repository.write(manifest, in: layout.root, cipher: cipher)
         return id
     }
 
     func failed(_ error: Error) -> RunResult {
-        try? fm.removeItem(at: layout.temporary)
+        removeScratch()
         if error is CancellationError || cancel.isCancelled { return result(.paused, message: nil) }
         return result(.failed, message: error.localizedDescription)
+    }
+
+    /// Removes this run's temporary files, and the shared folder too once nobody else is using it.
+    private func removeScratch() {
+        try? fm.removeItem(at: scratch)
+        if let left = try? fm.contentsOfDirectory(atPath: layout.temporary.path), left.isEmpty { try? fm.removeItem(at: layout.temporary) }
     }
 
     private func result(_ outcome: Outcome, message: String?, snapshotID: UUID? = nil) -> RunResult {

@@ -29,6 +29,8 @@ struct Cipher: @unchecked Sendable {
     static let overhead = 28
     static let defaultIterations = 600_000
     static let minimumPassphraseLength = 8
+    /// Anything outside this is damage or tampering, not a work factor.
+    static let iterationRange = 1...10_000_000
 
     struct KeyFile: Codable {
         var version = 1
@@ -49,6 +51,7 @@ struct Cipher: @unchecked Sendable {
 
     static func master(passphrase: String, salt: Data, iterations: Int) throws -> SymmetricKey {
         // Normalised, so the same passphrase typed on another system matches.
+        guard iterationRange.contains(iterations) else { throw BackupError.integrity("key.json") }
         let password = Array(passphrase.precomposedStringWithCanonicalMapping.utf8).map { Int8(bitPattern: $0) }
         var out = [UInt8](repeating: 0, count: 32)
         let status = salt.withUnsafeBytes { saltBytes in
@@ -69,7 +72,8 @@ struct Cipher: @unchecked Sendable {
         let fm = FileManager.default
         let url = repository.appendingPathComponent("key.json")
         if let file = try? FileIO.readJSON(KeyFile.self, from: url) {
-            guard file.version == 1, file.kdf == "pbkdf2-hmac-sha256", let salt = Data(base64Encoded: file.salt),
+            guard file.version == 1, file.kdf == "pbkdf2-hmac-sha256", iterationRange.contains(file.iterations),
+                  let salt = Data(base64Encoded: file.salt), !salt.isEmpty,
                   let check = Data(base64Encoded: file.check) else { throw BackupError.integrity("key.json") }
             let cacheKey = file.salt + "|" + FileIO.hex(SHA256.hash(data: Data(passphrase.utf8)))
             cacheLock.lock(); let cached = cache[cacheKey]; cacheLock.unlock()

@@ -4,7 +4,7 @@ A second copy of your files, somewhere you choose. Pick a folder in the Files ap
 
 No account, no iFetch server, no analytics. Originals are only ever read. Nothing is removed from a backup except older versions past a limit you choose.
 
-**Status:** builds and passes 71 unit tests and 19 UI tests in the iOS Simulator. The UI tests drive the real app, including the system folder picker. Not yet run on a physical device, signed, or submitted. See [RELEASE.md](RELEASE.md) for what stands between this and TestFlight.
+**Status:** builds and passes 83 unit tests and 19 UI tests in the iOS Simulator. The UI tests drive the real app, including the system folder picker. Not yet run on a physical device, signed, or submitted. See [RELEASE.md](RELEASE.md) for what stands between this and TestFlight.
 
 ## What it does
 
@@ -58,7 +58,7 @@ ios/project.yml                 XcodeGen project (app + unit tests)
 ios/iFetch/Core/                Engine: scanning, copying, snapshots, verify, restore, persistence
 ios/iFetch/Remote/              Client for `ifetch serve` (docs/webui-api.md in the main repo)
 ios/iFetch/UI/                  SwiftUI screens
-ios/iFetchTests/                71 unit tests (engine, safety, encryption, model, remote client)
+ios/iFetchTests/                83 unit tests (engine, safety, encryption, review findings, model, remote client)
 ios/iFetchUITests/              19 UI tests that drive the app in the simulator
 shared/repository.py            Read/verify/restore/prune a snapshot repository on any computer
 shared/test_repository.py       Its tests

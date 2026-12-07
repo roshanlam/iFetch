@@ -196,6 +196,11 @@ struct PortableManifest: Codable, Identifiable, Equatable, Sendable {
     let directories: [String]
     /// Present and true when some files could not be read for this snapshot.
     var partial: Bool?
+    /// Which backup wrote this snapshot (the app's plan ID). Several devices
+    /// and tools can share one repository; automatic clean-up only ever
+    /// touches snapshots carrying its own plan's ID. Absent in snapshots
+    /// written by other tools.
+    var origin: String?
 
     var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
     var date: Date? { PortableManifest.parseDate(createdAt) }
@@ -229,6 +234,8 @@ enum BackupError: LocalizedError, Equatable {
     case photosDenied
     case wrongPassphrase
     case passphraseNeeded
+    case unreadableSnapshots(Int)
+    case busy(String)
 
     var errorDescription: String? {
         switch self {
@@ -257,6 +264,10 @@ enum BackupError: LocalizedError, Equatable {
             return "Too many files failed in a row, so the backup stopped. Check the source and destination, then resume."
         case .notFound(let what):
             return "\(what) was not found."
+        case .unreadableSnapshots(let count):
+            return "Nothing was deleted. \(count) item\(count == 1 ? "" : "s") in the backup's snapshots folder could not be read, so iFetch cannot tell which stored files are still needed. Make sure the drive is fully connected (and, on iCloud, fully downloaded), then try again."
+        case .busy(let what):
+            return "\(what) is still in progress. Wait for it to finish, then try again."
         case .wrongPassphrase:
             return "That passphrase does not open this encrypted backup. Open the backup, tap Edit, and enter the passphrase it was created with."
         case .passphraseNeeded:

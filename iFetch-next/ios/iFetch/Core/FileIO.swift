@@ -86,6 +86,16 @@ enum FileIO {
         return FileManager.default.createFile(atPath: probe.path, contents: Data())
     }
 
+    /// Whether `folder`'s volume treats "A.txt" and "a.txt" as the same file.
+    static func isCaseInsensitive(in folder: URL) -> Bool {
+        let fm = FileManager.default
+        let name = "CaseProbe-" + UUID().uuidString
+        let probe = folder.appendingPathComponent(name)
+        defer { try? fm.removeItem(at: probe) }
+        guard fm.createFile(atPath: probe.path, contents: Data()) else { return false }
+        return fm.fileExists(atPath: folder.appendingPathComponent(name.lowercased()).path)
+    }
+
     /// Total size of the regular files under `folder`.
     static func treeSize(_ folder: URL) -> Int64 {
         guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
