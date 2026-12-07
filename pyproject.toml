@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ifetch"
-version = "1.1.0"
+version = "1.2.0"
 description = "Bulk download, back up, and mirror your iCloud Drive from the command line"
 readme = "ReadMe.md"
 license = { text = "MIT" }
@@ -81,6 +81,7 @@ ifetch-sharecheck = "ifetch.sharecheck_cli:main"
 ifetch-adpcheck = "ifetch.adpcheck_cli:main"
 ifetch-uplink = "ifetch.uplink_cli:main"
 ifetch-serve = "ifetch.serve_cli:main"
+ifetch-setup = "ifetch.setup_cli:main"
 ifetch-repair = "ifetch.repair_cli:main"
 ifetch-resume = "ifetch.repair_cli:resume_main"
 

@@ -1,3 +1,30 @@
+# iFetch 1.2.0
+
+Setup is now one command, and iFetch has an iPhone and iPad app in the same
+repository. Everything here is backward-compatible with 1.1.0.
+
+## The headline changes
+
+- **`ifetch setup`.** One guided command for a first run: it asks for your
+  Apple Account, stores the password in the system keyring, signs in with the
+  six-digit code and remembers the account. After it, no command needs
+  `--email` or `ICLOUD_EMAIL`.
+- **`ifetch serve --phone`.** Makes the web UI reachable on your own network
+  and prints a QR code, so the iFetch iPhone app links with one scan.
+- **No more certificate errors on python.org macOS installs.** When Python
+  ships without a trust store, iFetch falls back to the `certifi` bundle that
+  is already installed.
+- **`ifetch-adpcheck`.** Validates Advanced Data Protection against a live
+  account in one command.
+- **iFetch for iPhone and iPad** (source in `iFetch-next/`, not yet on the App
+  Store). Backs up a Files folder or the photo library to a drive, a network
+  share or another cloud: incremental, resumable, with snapshots, optional
+  encryption, verify and restore. See `iFetch-next/README.md`.
+
+See `CHANGELOG.md` for the complete list.
+
+---
+
 # iFetch 1.1.0
 
 iFetch grows from a focused downloader into a full iCloud Drive backup and

@@ -55,6 +55,16 @@ Goal: install → store credentials → pass 2FA once → download something sma
 
 *Auth-ready `ifetch Documents ~/icloud-backup`: a `.key` package expands to a usable directory, then an unchanged re-run skips on the metadata fast path (0 bytes). On a 2.8 GiB folder the same re-run measured 4.4s / 0 bytes — see [Benchmarks](#benchmarks).*
 
+**The short way** (three commands, nothing to export):
+
+```sh
+pip install ifetch
+ifetch setup                       # asks for your Apple Account, password and 2FA code, once
+ifetch Documents ~/icloud-backup
+```
+
+`ifetch setup` stores the password in your OS keyring, signs in, and remembers the account so no later command needs `--email`. If your shell says `ifetch: command not found`, run `python3 -m ifetch setup` instead; it ends by printing the `PATH` line to add. The numbered steps below are the same thing done by hand, and what you need on a machine with no keyring.
+
 ### 1. Install
 
 ```sh

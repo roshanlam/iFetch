@@ -1,0 +1,80 @@
+name: iFetch
+options:
+  deploymentTarget:
+    iOS: '17.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: '0.2.0'
+    CURRENT_PROJECT_VERSION: '1'
+targets:
+  iFetch:
+    type: application
+    platform: iOS
+    sources: [iFetch]
+    info:
+      path: iFetch/Info.plist
+      properties:
+        CFBundleDisplayName: iFetch
+        UILaunchScreen: {}
+        # Backups kept "On this iPhone" live in Documents so they show up in Files.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: iFetch uses the camera only to scan the link code shown by iFetch on your computer.
+        NSPhotoLibraryUsageDescription: iFetch reads your photo library only to copy your photos and videos to the backup destination you choose.
+        NSLocalNetworkUsageDescription: iFetch connects to the iFetch server running on your own computer or NAS.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).backup
+        UIBackgroundModes: [processing]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        # Change this to an identifier you own before signing.
+        PRODUCT_BUNDLE_IDENTIFIER: com.ifetch.mobile
+        TARGETED_DEVICE_FAMILY: '1,2'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  iFetchTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [iFetchTests]
+    dependencies:
+      - target: iFetch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.ifetch.mobile.tests
+  iFetchUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [iFetchUITests]
+    dependencies:
+      - target: iFetch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.ifetch.mobile.uitests
+        TEST_TARGET_NAME: iFetch
+schemes:
+  iFetch:
+    build:
+      targets:
+        iFetch: all
+        iFetchTests: [test]
+        iFetchUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [iFetchTests, iFetchUITests]
