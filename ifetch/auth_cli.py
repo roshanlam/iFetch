@@ -248,7 +248,7 @@ def _resolve_email(args: argparse.Namespace) -> str:
     email = args.email or os.environ.get("ICLOUD_EMAIL")
     if not email:
         raise SystemExit(
-            "No Apple ID given. Pass --email or set ICLOUD_EMAIL."
+            "No Apple ID given. Run 'ifetch setup' once, or pass --email (or set ICLOUD_EMAIL)."
         )
     return email.strip()
 
@@ -621,6 +621,8 @@ _COMMANDS: Dict[str, Callable[..., int]] = {
 
 def main(argv: Optional[Sequence[str]] = None, stdout: Any = None) -> int:
     stream = stdout if stdout is not None else sys.stdout
+    from .config import apply_defaults
+    apply_defaults()
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 

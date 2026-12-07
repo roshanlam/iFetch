@@ -39,11 +39,17 @@ SUBCOMMANDS = {
     "adpcheck": ("adpcheck_cli", "main"),
     "uplink": ("uplink_cli", "main"),
     "serve": ("serve_cli", "main"),
+    "setup": ("setup_cli", "main"),
 }
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+
+    # Remembered settings from `ifetch setup` act as if they had been exported,
+    # for this command and every subcommand below.
+    from .config import apply_defaults
+    apply_defaults()
 
     # Each of these is its own command tree rather than more flags on the
     # download parser, and each is dispatched before argparse runs so the two

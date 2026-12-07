@@ -31,6 +31,16 @@ The write path (`ifetch uplink`) is deliberately not in the UI. Putting the one
 operation that modifies your iCloud behind a one-click button deserves more care
 than a first version can give it.
 
+## Linking the iPhone app
+
+```sh
+ifetch serve --phone
+```
+
+This prints a QR code. In the iFetch app open **Computer**, tap **Scan Code**, and point the camera at the terminal. The app can then show the server's progress, browse iCloud Drive, start and stop downloads, and take the six-digit sign-in code - which is convenient, since the phone is usually where Apple sends it.
+
+`--phone` binds every interface and accepts this machine's LAN address as a `Host`, so the phone can reach it. It is the same exposure `--host 0.0.0.0` has, described below: plain HTTP, and anyone on the network who sees the code or link can list your iCloud files until you stop the server. Use it on a network you trust.
+
 ## Running it on a NAS
 
 The server binds `127.0.0.1`, so the safe way to reach it from another machine

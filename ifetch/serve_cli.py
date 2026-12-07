@@ -73,6 +73,9 @@ def build_parser() -> argparse.ArgumentParser:
                         metavar="NAME",
                         help="Also accept this Host header. Needed only when reaching "
                              "the UI by a name other than localhost. Repeatable.")
+    parser.add_argument("--phone", action="store_true",
+                        help="Make the server reachable from the iFetch iPhone app "
+                             "on the same network, and print a QR code to scan")
     parser.add_argument("--open", dest="open_browser", action="store_true",
                         help="Open the URL in the default browser")
     return parser
@@ -121,9 +124,62 @@ def _configure_logging() -> None:
     logger.setLevel(logging.INFO)
 
 
+def lan_address() -> Optional[str]:
+    """This machine's address on the local network, or ``None`` when offline.
+
+    Nothing is sent: connecting a UDP socket only asks the system which
+    interface it would use to reach an outside address.
+    """
+    import socket
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 9))
+        address = probe.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        probe.close()
+    return None if address.startswith("127.") or address == "0.0.0.0" else address
+
+
+def _print_phone_link(url: str, stdout: Any) -> None:
+    from . import qr
+
+    print("", file=stdout)
+    print("Link the iFetch iPhone app:", file=stdout)
+    print("  open the Computer tab, tap Scan Code, and point the camera here.", file=stdout)
+    matrix = qr.encode(url)
+    if matrix is not None:
+        colour = bool(getattr(stdout, "isatty", lambda: False)())
+        print("", file=stdout)
+        print(qr.render(matrix, colour=colour), file=stdout)
+        print("", file=stdout)
+    print(f"  Or paste this link into the app: {url}", file=stdout)
+    print("", file=stdout)
+    print("The phone must be on the same Wi-Fi. Anyone on this network who sees the", file=stdout)
+    print("code or link can browse your iCloud files until you press Ctrl-C.", file=stdout)
+
+
 def run(args: argparse.Namespace, stdout: Any) -> int:
     roots: List[Path] = default_allowed_roots()
     roots.extend(Path(p).expanduser() for p in args.allow_paths)
+
+    phone_address: Optional[str] = None
+    if args.phone:
+        phone_address = lan_address()
+        if phone_address is None:
+            print("Error: --phone needs a network connection, and this machine does "
+                  "not appear to have one. Connect to Wi-Fi and try again.", file=sys.stderr)
+            return EXIT_ERROR
+        if args.host in LOOPBACK_HOSTS:
+            args.host = "0.0.0.0"
+        if phone_address not in args.allow_hosts:
+            args.allow_hosts = [*args.allow_hosts, phone_address]
+
+    import os
+    if not args.email:
+        args.email = os.environ.get("ICLOUD_EMAIL")
 
     server = create_server(
         host=args.host,
@@ -139,9 +195,12 @@ def run(args: argparse.Namespace, stdout: Any) -> int:
     )
 
     _configure_logging()
-    _warn_about_host(args.host, server.port, args.allow_hosts, stdout)
+    if phone_address is None:
+        _warn_about_host(args.host, server.port, args.allow_hosts, stdout)
     print(f"iFetch web UI: {server.url}", file=stdout)
     print("The token is in that URL and nowhere else. Ctrl-C to stop.", file=stdout)
+    if phone_address is not None:
+        _print_phone_link(f"http://{phone_address}:{server.port}/?t={server.token}", stdout)
 
     if args.open_browser:
         import webbrowser
@@ -159,6 +218,8 @@ def run(args: argparse.Namespace, stdout: Any) -> int:
 
 def main(argv: Optional[Sequence[str]] = None, stdout: Any = None) -> int:
     stream = stdout if stdout is not None else sys.stdout
+    from .config import apply_defaults
+    apply_defaults()
     args = build_parser().parse_args(list(argv) if argv is not None else None)
     try:
         return run(args, stream)
