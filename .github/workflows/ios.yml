@@ -1,0 +1,50 @@
+name: iOS app
+
+# Builds the iPhone app and runs its unit tests, and the tests of the portable
+# repository reader it shares a format with. UI tests drive the system file
+# picker and are run locally before a release (see iFetch-next/RELEASE.md).
+
+on:
+  push:
+    branches: [main, dev]
+    paths: ['iFetch-next/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['iFetch-next/**', '.github/workflows/ios.yml']
+
+jobs:
+  shared:
+    name: Portable repository (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest
+      - run: python -m pytest iFetch-next/shared -q
+
+  app:
+    name: Build and unit tests
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: iFetch-next/ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Pick a simulator
+        id: sim
+        run: |
+          xcodebuild -version
+          # Whatever iPhone simulator this runner image has; names change every year.
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']))")
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild -project iFetch.xcodeproj -scheme iFetch \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
+            CODE_SIGNING_ALLOWED=NO -only-testing:iFetchTests test | tail -n 60
