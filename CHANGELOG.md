@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-07
+
 ### Added
 - **`ifetch setup`** - one guided command for a first run: asks for the Apple Account email, stores the password in the system keyring, signs in (prompting for the six-digit code) and remembers the account in `~/.config/ifetch/config.json`. Every command then works without `--email` or exporting `ICLOUD_EMAIL`. No secret is written to that file. Safe to re-run after a password change. Also tells you the exact `PATH` line to add when `pip` installed `ifetch` somewhere your shell does not look.
 - **`ifetch serve --phone`** - makes the web UI reachable from the iFetch iPhone app on the same network: finds this machine's LAN address, accepts it as a `Host`, and prints the link with that address plus a QR code to scan. The QR encoder is built in; no new dependency.
