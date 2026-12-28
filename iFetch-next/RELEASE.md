@@ -27,11 +27,11 @@ Run each of these and write down what happened; do not advertise a destination t
 
 ## 2. Before TestFlight
 
-- [ ] Your own bundle identifier and team in `ios/project.yml`.
+- [x] Your own bundle identifier and team in `ios/project.yml` (com.roshanlam.ifetch, J48V44VU78).
 - [ ] Confirm the `processing` background mode and `BGTaskSchedulerPermittedIdentifiers` entry are what `BGContinuedProcessingTask` needs on device; remove the mode if it is not.
 - [ ] Review the app icon (current one is generated placeholder art).
-- [ ] Host `store/privacy-policy.md` and `store/support.md` (GitHub Pages is enough) and use their URLs. Listing text is drafted in `store/listing.md`.
-- [ ] App Store screenshots in the required sizes.
+- [x] Host `store/privacy-policy.md` and `store/support.md` (GitHub Pages is enough) and use their URLs. Listing text is drafted in `store/listing.md`.
+- [x] App Store screenshots in the required sizes.
 - [ ] App Privacy answers: Data Not Collected.
 - [ ] Export compliance: `ITSAppUsesNonExemptEncryption` is set to false. The app now encrypts user files, but only with Apple's own CryptoKit (AES-GCM) and CommonCrypto (PBKDF2), which normally still qualifies for the exemption. Re-read Apple's current export-compliance questions before submitting and change the key if the answer differs.
 - [ ] Have the encryption code (`ios/iFetch/Core/Cipher.swift`) reviewed by someone who does this for a living before advertising it.
@@ -42,6 +42,7 @@ Run each of these and write down what happened; do not advertise a destination t
 - `UIFileSharingEnabled` exposes the app's Documents folder so on-device backups are visible in Files.
 - Photo library access is used only to copy originals to the user's chosen destination; say so, and that nothing is uploaded by the app.
 - Camera access is used only to scan a QR code shown by the user's own computer.
+- `UIBackgroundModes: processing` plus the `<bundle id>.backup` task identifier exist only so a backup the user started can keep running as a `BGContinuedProcessingTask` on iOS 26+, with system progress UI. The app never schedules work on its own.
 - The app does not sign in to Apple accounts. The Computer tab relays a 2FA code to software the user runs on their own computer.
 
 ## 4. Then
