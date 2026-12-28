@@ -12,7 +12,7 @@
 
 ## Promotional text (170 characters max)
 
-Back up iCloud Drive, any Files folder, or your photo library to a USB drive, a NAS, or another cloud. No account. Nothing leaves your devices.
+Back up iCloud Drive, any Files folder, or your photo library to a USB drive, a NAS, or another cloud. No account, no tracking, no middleman.
 
 ## Description
 
