@@ -87,7 +87,7 @@ extension FlowTests {
 
     func testSettingsOfferConditionsAndDiagnostics() {
         launch()
-        app.tabBars.buttons["Settings"].tap()
+        tab("Settings").tap()
         XCTAssertTrue(app.switches["Only on Wi-Fi"].exists)
         XCTAssertTrue(app.switches["Only while charging"].exists)
         app.swipeUp()
@@ -107,6 +107,10 @@ extension FlowTests {
         var found: [String] = []
         func audit(_ screen: String) throws {
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection]) { issue in
+                // On iPad the editor is a form sheet: the screen behind it stays visible
+                // but is hidden from VoiceOver on purpose, and element detection flags its text.
+                if screen == "Editor", UIDevice.current.userInterfaceIdiom == .pad,
+                   issue.auditType == .elementDetection, issue.element == nil { return true }
                 found.append("\(screen): \(issue.compactDescription) [\(issue.element?.label ?? issue.element?.identifier ?? "?")]")
                 return true
             }
@@ -122,9 +126,9 @@ extension FlowTests {
         wait(app.navigationBars["Edit Backup"])
         try audit("Editor")
         app.buttons["Cancel"].tap()
-        for tab in ["History", "Computer", "Settings"] {
-            app.tabBars.buttons[tab].tap()
-            try audit(tab)
+        for name in ["History", "Computer", "Settings"] {
+            tab(name).tap()
+            try audit(name)
         }
         XCTAssertEqual(found, [], found.joined(separator: "\n"))
     }

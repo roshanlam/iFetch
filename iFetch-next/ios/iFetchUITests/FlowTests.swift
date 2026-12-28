@@ -19,6 +19,12 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: seconds), "missing: \(element)", file: file, line: line)
     }
 
+    /// A tab: in the bottom tab bar on iPhone, in the top bar on iPad.
+    func tab(_ name: String) -> XCUIElement {
+        let inTabBar = app.tabBars.buttons[name]
+        return inTabBar.exists ? inTabBar : app.buttons.matching(identifier: name).firstMatch
+    }
+
     func text(containing fragment: String) -> XCUIElement {
         app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", fragment)).firstMatch
     }
@@ -44,7 +50,7 @@ final class FlowTests: XCTestCase {
         let upToDate = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "already up to date"))
         wait(upToDate.element(boundBy: 1))
 
-        app.tabBars.buttons["History"].tap()
+        tab("History").tap()
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "already up to date")).count, 2)
         XCTAssertTrue(text(containing: "6 files copied").exists)
     }
@@ -104,7 +110,7 @@ final class FlowTests: XCTestCase {
 
     func testComputerTabRejectsABadLinkAndAnUnreachableServer() {
         launch()
-        app.tabBars.buttons["Computer"].tap()
+        tab("Computer").tap()
         let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
         wait(field)
         field.tap()
@@ -120,7 +126,7 @@ final class FlowTests: XCTestCase {
 
     func testSettingsAreReachable() {
         launch()
-        app.tabBars.buttons["Settings"].tap()
+        tab("Settings").tap()
         wait(app.switches.firstMatch)
         XCTAssertTrue(text(containing: "Run iFetch Backups").exists)
     }
@@ -130,15 +136,16 @@ final class FlowTests: XCTestCase {
     /// Chooses a folder in the Files picker. `nil` chooses the folder the
     /// picker opens in (On My iPhone › iFetch); a name opens that subfolder first.
     func pickFolder(_ name: String?) {
+        // iPhone shows Recents/Browse tabs; iPad shows a sidebar instead.
         let browse = app.tabBars["DOC.browsingModeTabBar"].buttons["Browse"]
-        wait(browse)
-        browse.tap()
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if !isPad { wait(browse); browse.tap() }
         // The picker reopens wherever it was last, so walk to the app's folder explicitly.
         let insideAppFolder = app.buttons["iFetch, Actions Menu"]
         for _ in 0..<6 where !insideAppFolder.waitForExistence(timeout: 2) {
             let container = app.cells["iFetch, Container"]
-            let location = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "On My iPhone")).firstMatch
-            if container.exists { container.tap() } else if location.exists { location.tap() } else { browse.tap() }
+            let location = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label == %@", "On My iPhone", "On My iPad")).firstMatch
+            if container.exists { container.tap() } else if location.exists { location.tap() } else if browse.exists { browse.tap() }
         }
         wait(insideAppFolder)
         if let name {
@@ -208,7 +215,7 @@ final class FlowTests: XCTestCase {
             throw XCTSkip("IFETCH_SERVER_LINK not set")
         }
         launch()
-        app.tabBars.buttons["Computer"].tap()
+        tab("Computer").tap()
         XCTAssertTrue(text(containing: "ifetch serve --phone").exists)
         let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch
         wait(field)

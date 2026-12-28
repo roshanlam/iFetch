@@ -5,7 +5,9 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
-    MARKETING_VERSION: '0.2.0'
+    DEVELOPMENT_TEAM: J48V44VU78
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: '1.0.0'
     CURRENT_PROJECT_VERSION: '1'
 targets:
   iFetch:
@@ -16,6 +18,9 @@ targets:
       path: iFetch/Info.plist
       properties:
         CFBundleDisplayName: iFetch
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.utilities
         UILaunchScreen: {}
         # Backups kept "On this iPhone" live in Documents so they show up in Files.
         UIFileSharingEnabled: true
@@ -40,8 +45,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
-        # Change this to an identifier you own before signing.
-        PRODUCT_BUNDLE_IDENTIFIER: com.ifetch.mobile
+        PRODUCT_BUNDLE_IDENTIFIER: com.roshanlam.ifetch
         TARGETED_DEVICE_FAMILY: '1,2'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -54,7 +58,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.ifetch.mobile.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.roshanlam.ifetch.tests
   iFetchUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -64,7 +68,7 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.ifetch.mobile.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.roshanlam.ifetch.uitests
         TEST_TARGET_NAME: iFetch
 schemes:
   iFetch:

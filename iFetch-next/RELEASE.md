@@ -20,21 +20,24 @@ Run each of these and write down what happened; do not advertise a destination t
 - [ ] Shortcuts automation with "Run iFetch Backups", for all backups and for one chosen backup; with "Only while charging" on and the phone unplugged, confirm it declines.
 - [ ] Photo library: a real library with iCloud Photos "Optimise Storage" on, Live Photos, edited photos, videos over 1 GB. Confirm originals download and a second run copies nothing. Try "Limited Access".
 - [ ] Encrypted snapshots to a NAS: back up, restore on the phone, then verify and restore the same folder on a computer with `shared/repository.py`.
-- [ ] Kill the app mid-backup (swipe away); reopen and confirm "Interrupted" is shown and Resume finishes the run.
-- [ ] Install a build over the previous one with backups set up; confirm they are all still listed.
-- [ ] VoiceOver through New Backup → run → detail. Largest Dynamic Type size on every screen (the automated audit covers labels, traits and hit areas, not contrast or clipping). Dark mode. iPad.
+- [ ] Kill the app mid-backup (swipe away); reopen and confirm "Interrupted" is shown and Resume finishes the run. _(Passes in the simulator via `testARunCutOffByClosingTheAppIsReportedAndResumes`; still worth one try on a phone.)_
+- [x] Install a build over the previous one with backups set up; confirm they are all still listed. _(Simulator, 2026-12-28.)_
+- [ ] VoiceOver through New Backup → run → detail. _(Simulator, 2026-12-28: dark mode and the largest accessibility text size checked on every tab, text wraps without clipping; the full UI suite incl. the accessibility audit passes on iPad Pro 13" too. VoiceOver itself still needs a device.)_ Largest Dynamic Type size on every screen (the automated audit covers labels, traits and hit areas, not contrast or clipping). Dark mode. iPad.
 - [ ] Computer tab: `ifetch serve --phone` on another machine, link by scanning the code with the camera, then a real 2FA sign-in.
 
 ## 2. Before TestFlight
 
-- [ ] Your own bundle identifier and team in `ios/project.yml`.
+- [x] Your own bundle identifier and team in `ios/project.yml` (com.roshanlam.ifetch, J48V44VU78).
 - [ ] Confirm the `processing` background mode and `BGTaskSchedulerPermittedIdentifiers` entry are what `BGContinuedProcessingTask` needs on device; remove the mode if it is not.
 - [ ] Review the app icon (current one is generated placeholder art).
-- [ ] Host `store/privacy-policy.md` and `store/support.md` (GitHub Pages is enough) and use their URLs. Listing text is drafted in `store/listing.md`.
-- [ ] App Store screenshots in the required sizes.
-- [ ] App Privacy answers: Data Not Collected.
+- [x] Host `store/privacy-policy.md` and `store/support.md` (GitHub Pages is enough) and use their URLs. Listing text is drafted in `store/listing.md`.
+- [x] App Store screenshots in the required sizes.
+- [x] App Privacy answers: Data Not Collected (published).
 - [ ] Export compliance: `ITSAppUsesNonExemptEncryption` is set to false. The app now encrypts user files, but only with Apple's own CryptoKit (AES-GCM) and CommonCrypto (PBKDF2), which normally still qualifies for the exemption. Re-read Apple's current export-compliance questions before submitting and change the key if the answer differs.
 - [ ] Have the encryption code (`ios/iFetch/Core/Cipher.swift`) reviewed by someone who does this for a living before advertising it.
+
+- [x] EU Digital Services Act: declared non-trader.
+- [x] App Store Connect listing for 1.0.0 filled in (manual release; China mainland excluded).
 
 ## 3. App Review notes worth preparing
 
@@ -42,6 +45,7 @@ Run each of these and write down what happened; do not advertise a destination t
 - `UIFileSharingEnabled` exposes the app's Documents folder so on-device backups are visible in Files.
 - Photo library access is used only to copy originals to the user's chosen destination; say so, and that nothing is uploaded by the app.
 - Camera access is used only to scan a QR code shown by the user's own computer.
+- `UIBackgroundModes: processing` plus the `<bundle id>.backup` task identifier exist only so a backup the user started can keep running as a `BGContinuedProcessingTask` on iOS 26+, with system progress UI. The app never schedules work on its own.
 - The app does not sign in to Apple accounts. The Computer tab relays a 2FA code to software the user runs on their own computer.
 
 ## 4. Then

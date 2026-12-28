@@ -5,12 +5,14 @@
 **Category:** Utilities (secondary: Productivity)
 **Age rating:** 4+
 **Privacy:** Data Not Collected
-**Privacy policy URL:** host `privacy-policy.md` (GitHub Pages works) and paste its URL
-**Support URL:** host `support.md` the same way
+**Privacy policy URL:** https://roshanlam.github.io/iFetch/privacy.html
+**Support URL:** https://roshanlam.github.io/iFetch/support.html
+**Marketing URL:** https://github.com/roshanlam/iFetch
+**Bundle ID:** com.roshanlam.ifetch (team J48V44VU78)
 
 ## Promotional text (170 characters max)
 
-Back up iCloud Drive, any Files folder, or your photo library to a USB drive, a NAS, or another cloud. No account. Nothing leaves your devices.
+Back up iCloud Drive, any Files folder, or your photo library to a USB drive, a NAS, or another cloud. No account, no tracking, no middleman.
 
 ## Description
 
@@ -44,7 +46,7 @@ backup,icloud,drive,files,photos,usb,nas,smb,external,snapshot,restore,sync,copy
 
 ## Screenshots
 
-`screenshots/` holds simulator captures of the main screens, taken with the app's `-demo` data. Final App Store screenshots need the required device sizes and are worth captioning.
+`screenshots/iphone-6.9/` (1320×2868) and `screenshots/ipad-13/` (2064×2752) are the upload sets, captured from the app's `-demo` data on iPhone 17 Pro Max and iPad Pro 13-inch simulators. The loose files in `screenshots/` are older 6.3" captures.
 
 ## App Review notes
 
